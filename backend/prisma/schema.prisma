@@ -1,0 +1,195 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model User {
+  id                  Int          @id @default(autoincrement())
+  login               String       @unique
+  passwordHash        String
+  role                Role         @default(STUDENT)
+  fullName            String
+  failedLoginAttempts Int          @default(0)
+  lockUntil           DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  student             Student?
+  teacher             Teacher?
+  gradeAudits         GradeAudit[] @relation("AuditAuthor")
+}
+
+model Student {
+  userId     Int       @id
+  facultyId  Int?
+  groupId    Int?
+  studyForm  StudyForm?
+  gpa        Float     @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  faculty    Faculty?  @relation(fields: [facultyId], references: [id])
+  group      Group?    @relation(fields: [groupId], references: [id])
+  grades     Grade[]
+}
+
+model Teacher {
+  userId          Int             @id
+  facultyId       Int?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  faculty         Faculty?        @relation(fields: [facultyId], references: [id])
+  subjects        Subject[]       @relation("TeacherSubjects")
+  scheduleEntries ScheduleEntry[] @relation("TeacherSchedule")
+}
+
+model Faculty {
+  id          Int             @id @default(autoincrement())
+  name        String          @unique
+  code        String?         @unique
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  students    Student[]
+  teachers    Teacher[]
+  groups      Group[]
+  classrooms  Classroom[]
+}
+
+model Group {
+  id              Int             @id @default(autoincrement())
+  name            String          @unique
+  facultyId       Int?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @default(now()) @updatedAt
+
+  faculty         Faculty?        @relation(fields: [facultyId], references: [id])
+  students        Student[]
+  subjects        Subject[]
+  scheduleEntries ScheduleEntry[] @relation("GroupSchedule")
+}
+
+model Subject {
+  id              Int             @id @default(autoincrement())
+  name            String
+  groupId         Int
+  teacherId       Int
+  formula         String          @default("0.3*module + 0.3*midterm + 0.4*exam")
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  group           Group           @relation(fields: [groupId], references: [id])
+  teacher         Teacher         @relation("TeacherSubjects", fields: [teacherId], references: [userId])
+  grades          Grade[]
+  scheduleEntries ScheduleEntry[]
+
+  @@unique([name, groupId, teacherId])
+}
+
+model Grade {
+  id         Int         @id @default(autoincrement())
+  studentId  Int
+  subjectId  Int
+  module     Float?
+  midterm    Float?
+  exam       Float?
+  finalScore Float?
+  comment    String?     @db.Text
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  student    Student     @relation(fields: [studentId], references: [userId])
+  subject    Subject     @relation(fields: [subjectId], references: [id])
+  audits     GradeAudit[]
+
+  @@unique([studentId, subjectId])
+}
+
+model GradeAudit {
+  id             Int      @id @default(autoincrement())
+  gradeId        Int
+  changedById    Int
+  previousModule Float?
+  newModule      Float?
+  previousMidterm Float?
+  newMidterm     Float?
+  previousExam   Float?
+  newExam        Float?
+  previousFinal  Float?
+  newFinal       Float?
+  previousComment String? @db.Text
+  newComment     String?  @db.Text
+  changedAt      DateTime @default(now())
+
+  grade          Grade    @relation(fields: [gradeId], references: [id])
+  changedBy      User     @relation("AuditAuthor", fields: [changedById], references: [id])
+}
+
+model ScheduleEntry {
+  id         Int      @id @default(autoincrement())
+  subjectId  Int
+  groupId    Int
+  teacherId  Int
+  classroomId Int?
+  timeSlotId Int?
+  room       String
+  startTime  DateTime
+  endTime    DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  subject    Subject  @relation(fields: [subjectId], references: [id])
+  group      Group    @relation("GroupSchedule", fields: [groupId], references: [id])
+  teacher    Teacher  @relation("TeacherSchedule", fields: [teacherId], references: [userId])
+  classroom  Classroom? @relation(fields: [classroomId], references: [id])
+  timeSlot   TimeSlot? @relation(fields: [timeSlotId], references: [id])
+}
+
+model Classroom {
+  id              Int             @id @default(autoincrement())
+  name            String          @unique
+  capacity        Int             @default(30)
+  facultyId       Int?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  faculty         Faculty?        @relation(fields: [facultyId], references: [id])
+  scheduleEntries ScheduleEntry[]
+}
+
+model TimeSlot {
+  id              Int             @id @default(autoincrement())
+  name            String          @unique
+  start           String
+  end             String
+  sortOrder       Int             @default(0)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  scheduleEntries ScheduleEntry[]
+}
+
+model StudyFormOption {
+  id        Int       @id @default(autoincrement())
+  code      StudyForm @unique
+  label     String    @unique
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+enum Role {
+  ADMIN
+  STUDENT
+  TEACHER
+}
+
+enum StudyForm {
+  BUDGET
+  CONTRACT
+}
